@@ -1,0 +1,16 @@
+{
+  "_comment": "Per-brand rules for the NDR agent. A brand not listed uses 'default'; a brand entry lists only what differs. allowed_actions: reattempt, address, prepaid, rto (a return a brand doesn't allow goes to the desk; online payment a brand doesn't allow is refused politely and a re-attempt offered). languages: en, hinglish, hi, ta (the first one is the fallback). tone: friendly or formal. The two Demo brands are examples; add real pilot brands here once each brand signs off its rules.",
+  "default": {
+    "allowed_actions": ["reattempt", "address", "prepaid", "rto"],
+    "languages": ["en", "hinglish", "hi", "ta"],
+    "tone": "friendly"
+  },
+  "Demo Furniture": {
+    "allowed_actions": ["reattempt", "address", "prepaid"],
+    "tone": "formal"
+  },
+  "Demo Beauty": {
+    "allowed_actions": ["reattempt", "address", "rto"],
+    "languages": ["en", "hi", "hinglish"]
+  }
+}

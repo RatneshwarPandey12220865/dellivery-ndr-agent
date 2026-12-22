@@ -1,0 +1,30 @@
+# Render Blueprint: Dashboard -> New -> Blueprint -> pick this repo.
+# Secrets (sync: false) are typed into the Render dashboard once; they are never in this repo.
+services:
+  - type: web
+    name: dellivery-ndr-agent
+    runtime: python
+    plan: free            # free sleeps after 15 min idle (first request then takes ~1 min); "starter" stays awake
+    region: singapore     # closest Render region to India
+    buildCommand: pip install -r requirements.txt
+    # One worker on purpose: conversation locks and the TMS rate limiter live in this one process.
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips="*"
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: ENABLE_EVAL_HOOKS     # graders' /api/eval/... routes
+        value: "1"
+      - key: TMS_BASE_URL
+        value: https://d2fx6o52qv8n2b.cloudfront.net
+      - key: TMS_API_KEY
+        sync: false
+      - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: OPS_PASSWORD          # password for the ops console (/ops), any username
+        sync: false
+      - key: DB_PATH
+        value: data/app.db         # on the free plan this resets on every deploy/restart
+      - key: POLLER_ENABLED        # set to 1 to auto-start chats for new NDRs on our TMS key
+        value: "0"

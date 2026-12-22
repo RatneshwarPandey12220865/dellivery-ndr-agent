@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NDR desk, Dellivery</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231D2733'/%3E%3Ctext x='16' y='23' font-size='20' font-family='Arial' font-weight='700' text-anchor='middle' fill='%23F2C230'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500&family=Noto+Sans+Tamil:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #EEF1F4;      /* manifest paper */
+    --sheet: #FFFFFF;
+    --ink: #1D2733;        /* slate ink */
+    --muted: #66707C;
+    --line: #CDD3DA;
+    --tape: #F2C230;       /* courier tape: only for "needs the desk" */
+    --tape-soft: #FBEDB8;
+    --rescued: #1F7A55;
+    --returned: #B23A2E;
+    --body: "Barlow", "Noto Sans Devanagari", "Noto Sans Tamil", system-ui, sans-serif;
+    --label: "Barlow Condensed", "Barlow", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--paper); color: var(--ink); font: 15px/1.45 var(--body); display: flex; flex-direction: column; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  /* ---------- top bar: brand + pilot figures ---------- */
+  .bar { display: flex; align-items: stretch; gap: 24px; padding: 12px 20px; background: var(--ink); color: #fff; flex-wrap: wrap; }
+  .brand { display: flex; flex-direction: column; justify-content: center; min-width: 140px; }
+  .brand strong { font: 700 22px/1 var(--label); letter-spacing: .01em; }
+  .brand span { color: #AEB7C2; font-size: 13px; }
+  .figures { display: flex; gap: 22px; margin: 0; flex: 1; flex-wrap: wrap; align-items: center; }
+  .fig { display: flex; flex-direction: column; min-width: 74px; }
+  .fig dd { margin: 0; font: 600 26px/1.05 var(--label); font-variant-numeric: tabular-nums; }
+  .fig dt { font-size: 12px; color: #AEB7C2; }
+  .fig.alert dd { color: var(--tape); }
+  .fig small { font-size: 11px; color: #8D97A3; }
+  .bar .new { align-self: center; background: var(--tape); color: var(--ink); border: 0; border-radius: 4px; padding: 9px 14px; font-weight: 600; cursor: pointer; }
+
+  /* ---------- filters ---------- */
+  .filters { display: flex; gap: 10px; padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--paper); flex-wrap: wrap; align-items: center; }
+  .filters input[type=search] { flex: 1; min-width: 200px; max-width: 340px; }
+  .filters input[type=search], .filters select { padding: 7px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); }
+  .filters label.check { display: flex; gap: 6px; align-items: center; font-size: 14px; }
+  .filters .count { margin-left: auto; color: var(--muted); font-size: 13px; }
+
+  /* ---------- split: list + detail ---------- */
+  .split { flex: 1; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(380px, 1fr); min-height: 0; }
+  .list { overflow: auto; border-right: 1px solid var(--line); }
+  table { width: 100%; border-collapse: collapse; background: var(--sheet); }
+  th { position: sticky; top: 0; background: var(--paper); text-align: left; font: 600 13px var(--body); color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line); z-index: 1; }
+  td { padding: 9px 10px; border-bottom: 1px solid #E4E8EC; vertical-align: top; font-size: 14px; }
+  tr.row { cursor: pointer; border-left: 4px solid transparent; }
+  tr.row:hover td { background: #F6F8FA; }
+  tr.row.selected td { background: #E7ECF2; }
+  tr.row.desk td:first-child { box-shadow: inset 4px 0 0 var(--tape); }
+  td.awb { font: 600 15px var(--label); white-space: nowrap; }
+  td.last { color: var(--muted); max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  td .note { margin-top: 2px; }
+  td.when { color: var(--muted); white-space: nowrap; font-size: 13px; }
+  .state { display: inline-block; padding: 1px 8px; border-radius: 3px; font-size: 13px; font-weight: 500; white-space: nowrap; border: 1px solid var(--line); }
+  .state.rescued { color: var(--rescued); border-color: #A9D3BF; background: #EAF5EF; }
+  .state.returned { color: var(--returned); border-color: #E3B4AE; background: #FBEDEB; }
+  .state.desk { background: var(--tape); border-color: var(--tape); color: var(--ink); }
+  .state.quiet { color: var(--muted); background: #F1F3F5; }
+  .empty { padding: 48px 24px; color: var(--muted); text-align: center; }
+  .empty strong { display: block; color: var(--ink); font-size: 17px; margin-bottom: 4px; }
+
+  /* ---------- detail: the waybill ---------- */
+  .detail { overflow: auto; padding: 18px 20px 0; display: flex; flex-direction: column; gap: 14px; }
+  .detail > :last-child { margin-bottom: 20px; }
+  .waybill { background: var(--sheet); border: 3px solid var(--ink); border-radius: 2px; }
+  .wb-head { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 12px; padding: 12px 14px 10px; border-bottom: 3px solid var(--ink); }
+  .wb-head .cap { font-size: 12px; color: var(--muted); }
+  .wb-head .awb { font: 700 40px/0.95 var(--label); letter-spacing: .02em; }
+  .barcode { display: flex; align-items: stretch; height: 44px; gap: 0; }
+  .barcode i { display: block; background: var(--ink); }
+  .wb-grid { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .wb-grid div { padding: 8px 14px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); min-width: 0; }
+  .wb-grid div:nth-child(4n) { border-right: 0; }
+  .wb-grid dt { font-size: 12px; color: var(--muted); }
+  .wb-grid dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .wb-outcome { padding: 10px 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .wb-outcome .what { font-weight: 600; }
+
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn { padding: 7px 12px; border-radius: 4px; border: 1px solid var(--ink); background: var(--sheet); cursor: pointer; font-weight: 500; }
+  .btn.primary { background: var(--ink); color: #fff; }
+  .btn.warn { background: var(--tape); border-color: var(--tape); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.link { text-decoration: none; display: inline-flex; align-items: center; }
+
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+  .tabs button { border: 0; background: none; padding: 8px 12px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs button[aria-selected=true] { color: var(--ink); border-color: var(--ink); font-weight: 600; }
+
+  .thread { display: flex; flex-direction: column; gap: 8px; }
+  .msg { max-width: 82%; padding: 8px 11px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--sheet); border: 1px solid var(--line); }
+  .msg.customer { align-self: flex-end; background: #DFE7F0; border-color: #C9D5E2; }
+  .msg.agent { border-color: var(--tape); background: var(--tape-soft); }
+  .msg .who { display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+  .note { font-size: 13px; color: var(--muted); }
+  .note.banner { background: var(--tape-soft); border-left: 4px solid var(--tape); padding: 8px 10px; color: var(--ink); }
+
+  .timeline { list-style: none; margin: 0; padding: 0; }
+  .timeline li { display: grid; grid-template-columns: 130px 52px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid #E4E8EC; font-size: 14px; }
+  .timeline time { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .timeline .src { font-size: 12px; color: var(--muted); }
+  .timeline .src.tms { color: var(--ink); font-weight: 600; }
+
+  .reply { display: flex; gap: 8px; align-items: flex-end; position: sticky; bottom: 0; background: var(--paper); padding: 10px 0 16px; border-top: 1px solid var(--line); margin-bottom: 0 !important; }
+  .reply textarea { flex: 1; min-height: 44px; max-height: 140px; resize: vertical; padding: 9px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); }
+
+  dialog { border: 3px solid var(--ink); border-radius: 2px; padding: 20px; max-width: 420px; width: 92vw; }
+  dialog::backdrop { background: rgba(29, 39, 51, .45); }
+  dialog h2 { margin: 0 0 4px; font: 700 24px var(--label); }
+  dialog p { margin: 0 0 14px; color: var(--muted); }
+  dialog label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  dialog select, dialog input { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; }
+  dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 4px; font-size: 14px; display: none; z-index: 10; }
+  .toast.show { display: block; }
+
+  @media (max-width: 980px) {
+    .split { grid-template-columns: 1fr; }
+    .list { max-height: 45vh; border-right: 0; border-bottom: 1px solid var(--line); }
+    .wb-grid { grid-template-columns: repeat(2, 1fr); }
+    .wb-grid div:nth-child(4n) { border-right: 1px solid var(--line); }
+    .wb-grid div:nth-child(2n) { border-right: 0; }
+    td.last, th.last { display: none; }
+  }
+  @media (max-width: 700px) {
+    html, body { height: auto; }
+    body { display: block; }
+    .bar { gap: 10px 16px; padding: 10px 14px; }
+    .brand { flex-direction: row; align-items: baseline; gap: 8px; min-width: 0; flex: 1; }
+    .bar .new { order: 2; padding: 7px 10px; font-size: 14px; }
+    .figures { order: 3; flex-basis: 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 10px; }
+    .fig { min-width: 0; }
+    .fig dd { font-size: 20px; }
+    .fig small { display: none; }
+    .filters { padding: 10px 14px; }
+    .filters input[type=search] { max-width: none; flex-basis: 100%; }
+    .filters select { flex: 1 1 45%; }
+    .split { display: block; }
+    .list { max-height: 55vh; }
+    th:nth-child(3), td:nth-child(3), th:nth-child(6), td:nth-child(6) { display: none; }
+    .detail { overflow: visible; padding: 14px 14px 0; }
+    .wb-head { grid-template-columns: 1fr; }
+    .wb-head .awb { font-size: 32px; }
+    .barcode { height: 28px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><strong>Dellivery</strong><span>NDR desk</span></div>
+  <dl class="figures" id="figures" aria-live="polite"></dl>
+  <button class="new" id="newTest" type="button">New test NDR</button>
+</header>
+
+<section class="filters" aria-label="Filters">
+  <input type="search" id="q" placeholder="Search AWB, customer or brand" aria-label="Search">
+  <select id="fState" aria-label="State">
+    <option value="">All states</option>
+    <option value="desk">Needs the desk</option>
+    <option value="open">With the bot</option>
+    <option value="rescued">Rescued</option>
+    <option value="returned">Returned to brand</option>
+    <option value="opted_out">Opted out</option>
+    <option value="closed">Closed</option>
+  </select>
+  <select id="fReason" aria-label="Failure reason"><option value="">All reasons</option></select>
+  <select id="fLang" aria-label="Language">
+    <option value="">All languages</option>
+    <option value="en">English</option><option value="hinglish">Hinglish</option>
+    <option value="hi">Hindi</option><option value="ta">Tamil</option>
+  </select>
+  <select id="fSource" aria-label="Traffic">
+    <option value="">Live and test traffic</option>
+    <option value="live">Live only</option>
+    <option value="eval">Test hooks only</option>
+  </select>
+  <span class="count" id="count"></span>
+</section>
+
+<main class="split">
+  <section class="list" aria-label="Conversations">
+    <table>
+      <thead><tr><th>AWB</th><th>Customer</th><th>Reason</th><th>State</th><th class="last">Last message</th><th>Updated</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="listEmpty" hidden></div>
+  </section>
+  <aside class="detail" id="detail" aria-live="polite"></aside>
+</main>
+
+<dialog id="demo">
+  <form method="dialog" id="demoForm">
+    <h2>New test NDR</h2>
+    <p>Creates a failed delivery in the TMS sandbox and opens the customer's chat in a new tab.</p>
+    <label for="dReason">Failure reason</label>
+    <select id="dReason"></select>
+    <label for="dLang">Customer's language</label>
+    <select id="dLang"><option value="en">English</option><option value="hinglish">Hinglish</option><option value="hi">Hindi</option><option value="ta">Tamil</option></select>
+    <label for="dName">Customer name</label>
+    <input id="dName" value="Priya Nair" maxlength="60">
+    <div class="row">
+      <button class="btn" value="cancel" type="submit" formnovalidate>Cancel</button>
+      <button class="btn primary" id="dCreate" value="create" type="submit">Create and open chat</button>
+    </div>
+  </form>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const REASONS = {
+  CUSTOMER_NOT_REACHABLE: "Not reachable", ADDRESS_ISSUE: "Address issue", COD_NOT_READY: "Cash not ready",
+  CUSTOMER_REFUSED: "Refused", FUTURE_DELIVERY_REQUESTED: "Asked for later",
+};
+const LANGS = { en: "English", hinglish: "Hinglish", hi: "Hindi", ta: "Tamil" };
+const EVENTS = {
+  ndr_received: "Failed delivery received", message_in: "Customer wrote", message_out: "Bot replied",
+  intent: "Understood", tms_write: "Written to TMS", tms_write_failed: "TMS write failed", opt_out: "Opted out",
+  handoff: "Handed to the desk", reminder: "Reminder sent", closed: "Closed", pincode_rejected: "Pincode rejected",
+  takeover: "Desk took over", handback: "Handed back to the bot", desk_message: "Desk replied",
+  DELIVERY_FAILED: "Delivery failed", REATTEMPT_SCHEDULED: "Re-attempt scheduled", ADDRESS_UPDATED: "Address updated",
+  PAYMENT_LINK_SENT: "Payment link sent", RTO_CONFIRMED: "Return to origin confirmed", CUSTOMER_OPTED_OUT: "Customer opted out",
+};
+
+let convs = [], selectedId = null, selected = null, tab = "chat", timelineCache = {};
+
+// ---------- tiny DOM helper: text is always set with textContent (customer text is untrusted) ----------
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false)
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+const $ = (id) => document.getElementById(id);
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  if (!res.ok) {
+    let msg = res.statusText;
+    try { msg = (await res.json()).detail || msg; } catch (_) {}
+    throw new Error(msg);
+  }
+  return res.json();
+}
+function toast(text) {
+  const t = $("toast"); t.textContent = text; t.classList.add("show");
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("show"), 3200);
+}
+
+// ---------- formatting ----------
+const ist = (iso, opts) => iso ? new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", ...opts }) : "";
+function ago(iso) {
+  if (!iso) return "";
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  if (m < 1440) return `${Math.round(m / 60)} h ago`;
+  return ist(iso, { day: "numeric", month: "short" });
+}
+function mins(m) {
+  if (m === null || m === undefined) return "–";
+  if (m < 60) return `${Math.round(m)} min`;
+  const hh = Math.floor(m / 60), mm = Math.round(m % 60);
+  return hh >= 48 ? `${Math.round(hh / 24)} days` : `${hh} h ${mm} min`;
+}
+function state(c) {
+  const a = c.outcome && c.outcome.action;
+  if (c.needs_desk) return { key: "desk", label: c.human ? "Desk is handling" : "Needs the desk" };
+  if (c.status === "resolved") return a === "rto" ? { key: "returned", label: "Returned" } : { key: "rescued", label: "Rescued" };
+  if (c.status === "opted_out") return { key: "opted_out", label: "Opted out", quiet: true };
+  if (c.status === "closed") return { key: "closed", label: "Closed", quiet: true };
+  return { key: "open", label: "With the bot" };
+}
+function outcomeText(o) {
+  if (!o) return "";
+  const failed = o.write_status === "failed" ? " (TMS write failed)" : "";
+  if (o.action === "reattempt") return `Re-attempt ${ist(o.date + "T12:00:00+05:30", { weekday: "short", day: "numeric", month: "short" })}, ${o.slot}${failed}`;
+  if (o.action === "address_update" || o.action === "address") return `New address, pincode ${o.pincode || "?"}${failed}`;
+  if (o.action === "prepaid") return `Switched to prepaid${failed}`;
+  if (o.action === "rto") return `Return to brand${failed}`;
+  return o.action;
+}
+function badge(c) { const s = state(c); return h("span", { class: `state ${s.key === "desk" ? "desk" : s.key === "rescued" ? "rescued" : s.key === "returned" ? "returned" : s.quiet ? "quiet" : ""}` }, s.label); }
+
+// ---------- figures ----------
+function renderFigures(m) {
+  const fig = (value, label, sub, alert) => h("div", { class: `fig${alert ? " alert" : ""}` }, h("dd", {}, value), h("dt", {}, label), sub ? h("small", {}, sub) : null);
+  const cost = m.cost.per_rescued_inr;
+  $("figures").replaceChildren(
+    fig(m.contacted, "Contacted"),
+    fig(m.reply_rate_pct === null ? "–" : `${m.reply_rate_pct}%`, "Replied"),
+    fig(m.rescued, "Rescued", m.rescued_pct === null ? null : `${m.rescued_pct}% of contacted`),
+    fig(m.rto_confirmed, "Returned"),
+    fig(m.needs_desk, "Need the desk", null, m.needs_desk > 0),
+    fig(mins(m.first_contact_minutes.median), "First contact", "median, target 30 min"),
+    fig(mins(m.time_to_resolve_minutes.median), "Time to resolve", "median, target under 2 h"),
+    fig(cost === null ? "–" : `₹${cost.toFixed(2)}`, "Cost per rescue", "LLM + messaging"),
+  );
+}
+
+// ---------- list ----------
+function filtered() {
+  const q = $("q").value.trim().toLowerCase(), st = $("fState").value, r = $("fReason").value,
+        l = $("fLang").value, src = $("fSource").value;
+  return convs.filter((c) => {
+    if (q && ![c.awb, c.customer, c.brand].some((v) => (v || "").toLowerCase().includes(q))) return false;
+    if (st && state(c).key !== st) return false;
+    if (r && c.reason !== r) return false;
+    if (l && c.lang !== l) return false;
+    if (src && c.source !== src) return false;
+    return true;
+  });
+}
+function renderList() {
+  const rows = filtered();
+  $("count").textContent = `${rows.length} of ${convs.length} conversations`;
+  $("rows").replaceChildren(...rows.map((c) => h("tr", {
+      class: `row${c.id === selectedId ? " selected" : ""}${c.needs_desk ? " desk" : ""}`,
+      tabindex: 0, onclick: () => select(c.id), onkeydown: (e) => { if (e.key === "Enter") select(c.id); },
+    },
+    h("td", { class: "awb" }, c.awb),
+    h("td", {}, c.customer, h("div", { class: "note" }, c.brand)),
+    h("td", {}, REASONS[c.reason] || c.reason, h("div", { class: "note" }, LANGS[c.lang] || c.lang)),
+    h("td", {}, badge(c), c.outcome ? h("div", { class: "note" }, outcomeText(c.outcome)) : null),
+    h("td", { class: "last" }, c.last_role === "customer" ? "Customer: " : "", c.last_message),
+    h("td", { class: "when" }, ago(c.updated_at)),
+  )));
+  const empty = $("listEmpty");
+  empty.hidden = rows.length > 0;
+  if (!rows.length) empty.replaceChildren(
+    h("strong", {}, convs.length ? "No conversations match these filters" : "No conversations yet"),
+    convs.length ? "Clear a filter to see more." : "Use New test NDR to start one, or turn on the TMS poller.");
+}
+
+// ---------- detail ----------
+function barcode(text) {
+  // Bars derived from the AWB characters, so every waybill looks different but stable.
+  const bars = [];
+  for (const ch of text) {
+    const code = ch.charCodeAt(0);
+    for (let b = 0; b < 4; b++) bars.push(h("i", { style: `width:${1 + ((code >> b) & 1) * 2}px;margin-right:${1 + ((code >> (b + 2)) & 1) * 2}px` }));
+  }
+  return h("div", { class: "barcode", "aria-hidden": "true" }, bars);
+}
+function renderDetail() {
+  const d = $("detail");
+  if (!selected) {
+    d.replaceChildren(h("div", { class: "empty" }, h("strong", {}, "Pick a conversation"),
+      "Rows with a yellow edge need someone from the desk."));
+    return;
+  }
+  const c = selected, n = c.ndr, cust = n.customer || {};
+  const field = (label, value) => h("div", {}, h("dt", {}, label), h("dd", {}, value || "–"));
+  const canRetry = c.outcome && c.outcome.write_status === "failed";
+  const optedOut = c.status === "opted_out";
+
+  const waybill = h("section", { class: "waybill", "aria-label": "Shipment" },
+    h("div", { class: "wb-head" },
+      h("div", {}, h("div", { class: "cap" }, `${n.brand} shipment, attempt ${n.attempt_no || 1}`), h("div", { class: "awb" }, n.awb)),
+      barcode(n.awb)),
+    h("dl", { class: "wb-grid", style: "margin:0" },
+      field("Customer", cust.name), field("Phone", cust.phone), field("City", n.address && n.address.city),
+      field("Language", LANGS[c.lang] || c.lang),
+      field("Reason", REASONS[n.reason_code] || n.reason_code), field("Courier remark", n.courier_remark),
+      field("Payment", n.payment_mode === "COD" ? `Cash ₹${n.cod_amount}` : n.payment_mode),
+      field("Failed at", ist(n.attempted_at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))),
+    h("div", { class: "wb-outcome" }, badge(c),
+      h("span", { class: "what" }, outcomeText(c.outcome) || (c.status === "open" ? "Waiting for the customer" : "")),
+      c.handoff_reason ? h("span", { class: "note" }, `Reason: ${({ no_reply: "no reply after one reminder", write_failed: "TMS write failed", unclear: "bot could not understand", pincode: "pincode kept failing" })[c.handoff_reason] || c.handoff_reason}`) : null,
+      (c.flags || []).includes("abusive") ? h("span", { class: "note" }, "Customer was abusive") : null),
+  );
+
+  const actions = h("div", { class: "actions" },
+    c.human
+      ? h("button", { class: "btn", onclick: () => desk("handback") }, "Hand back to the bot")
+      : h("button", { class: "btn primary", disabled: optedOut, onclick: () => desk("takeover") }, "Take over"),
+    canRetry ? h("button", { class: "btn warn", onclick: retry }, "Retry TMS write") : null,
+    !["closed", "opted_out", "resolved"].includes(c.status) ? h("button", { class: "btn", onclick: closeConv, title: "Text in the message box is saved as the closing note" }, "Mark as closed") : null,
+    h("a", { class: "btn link", href: `/chat/${c.id}`, target: "_blank", rel: "noopener" }, "Open customer chat"),
+  );
+
+  const tabs = h("div", { class: "tabs", role: "tablist" },
+    h("button", { role: "tab", "aria-selected": tab === "chat", onclick: () => { tab = "chat"; renderDetail(); } }, "Conversation"),
+    h("button", { role: "tab", "aria-selected": tab === "timeline", onclick: () => { tab = "timeline"; loadTimeline(true); } }, "Shipment timeline"));
+
+  let body;
+  if (tab === "chat") {
+    const who = (m) => m.role === "customer" ? cust.name : m.role === "agent" ? `${m.agent || "Desk"} (desk)` : "Bot";
+    body = h("div", { class: "thread" },
+      c.human ? h("div", { class: "note banner" }, "The desk owns this conversation. The bot stays silent until you hand it back.") : null,
+      optedOut ? h("div", { class: "note banner" }, "This customer opted out. Nobody can message them again.") : null,
+      (c.messages || []).map((m) => h("div", { class: `msg ${m.role}` },
+        h("span", { class: "who" }, `${who(m)}, ${ist(m.at, { hour: "2-digit", minute: "2-digit" })}`), m.text)));
+  } else {
+    const t = timelineCache[c.awb];
+    body = !t ? h("p", { class: "note" }, "Loading the timeline from the TMS…")
+      : t.error ? h("p", { class: "note" }, t.error)
+      : h("ol", { class: "timeline" }, t.events.filter((e) => !["message_in", "message_out"].includes(e.type)).map((e) =>
+          h("li", {}, h("time", {}, ist(e.at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })),
+            h("span", { class: `src ${e.source}` }, e.source === "tms" ? "TMS" : "Agent"),
+            h("span", {}, EVENTS[e.type] || e.type, e.detail ? h("span", { class: "note" }, ` ${e.detail}`) : null))));
+  }
+
+  const reply = optedOut ? null : h("form", { class: "reply", onsubmit: sendDesk },
+    h("textarea", { id: "deskText", placeholder: c.human ? "Write to the customer" : "Write to the customer (this takes over from the bot)", "aria-label": "Message to customer" }),
+    h("button", { class: "btn primary", type: "submit" }, "Send"));
+
+  const keep = document.activeElement && document.activeElement.id === "deskText" ? $("deskText").value : null;
+  d.replaceChildren(waybill, actions, tabs, body, tab === "chat" ? reply : null);
+  if (keep !== null) { $("deskText").value = keep; $("deskText").focus(); }
+}
+
+async function select(id) {
+  selectedId = id; tab = "chat";
+  renderList();
+  await loadSelected();
+  if (window.innerWidth <= 700) $("detail").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+async function loadSelected() {
+  if (!selectedId) return renderDetail();
+  try { selected = await api(`/api/conversations/${selectedId}`); } catch (e) { selected = null; }
+  renderDetail();
+}
+async function loadTimeline(force) {
+  renderDetail();
+  if (!selected || (!force && timelineCache[selected.awb])) return;
+  try { timelineCache[selected.awb] = await api(`/api/shipments/${selected.awb}/timeline`); }
+  catch (e) { timelineCache[selected.awb] = { error: `Couldn't load the timeline: ${e.message}` }; }
+  renderDetail();
+}
+
+// ---------- desk actions ----------
+async function desk(action, text) {
+  try {
+    const path = { takeover: "takeover", handback: "handback", message: "desk-message", close: "close" }[action];
+    selected = await api(`/api/conversations/${selectedId}/${path}`, { method: "POST", body: JSON.stringify({ text: text || "" }) });
+    toast({ takeover: "You took over. The bot is silent.", handback: "Handed back to the bot.", message: "Message sent.", close: "Marked as closed." }[action]);
+    renderDetail(); refresh();
+  } catch (e) { toast(e.message); }
+}
+function sendDesk(e) {
+  e.preventDefault();
+  const text = $("deskText").value.trim();
+  if (!text) return toast("Write a message first.");
+  $("deskText").value = "";
+  desk("message", text);
+}
+function closeConv() {
+  // Anything typed in the message box becomes the closing note (it is not sent to the customer).
+  const box = $("deskText");
+  const note = box ? box.value.trim() : "";
+  if (box) box.value = "";
+  desk("close", note);
+}
+async function retry() {
+  try {
+    await api(`/api/conversations/${selectedId}/retry-write`, { method: "POST" });
+    toast("Retried the TMS write."); loadSelected(); refresh();
+  } catch (e) { toast(e.message); }
+}
+
+// ---------- new test NDR ----------
+$("newTest").addEventListener("click", () => $("demo").showModal());
+$("demoForm").addEventListener("submit", async (e) => {
+  if (e.submitter && e.submitter.value !== "create") return;
+  e.preventDefault();
+  const btn = $("dCreate"); btn.disabled = true; btn.textContent = "Creating…";
+  const chatTab = window.open("about:blank", "_blank");
+  try {
+    const r = await api("/api/demo/ndr", { method: "POST", body: JSON.stringify({
+      reason_code: $("dReason").value, language: $("dLang").value, customer_name: $("dName").value }) });
+    if (chatTab) chatTab.location = r.chat_url;
+    $("demo").close(); toast(`Created ${r.awb}.`);
+    await refresh(); select(r.conversation_id);
+  } catch (err) { if (chatTab) chatTab.close(); toast(`Couldn't create it: ${err.message}`); }
+  finally { btn.disabled = false; btn.textContent = "Create and open chat"; }
+});
+
+// ---------- boot + live refresh ----------
+for (const [code, label] of Object.entries(REASONS)) {
+  $("fReason").append(h("option", { value: code }, label));
+  $("dReason").append(h("option", { value: code }, label));
+}
+for (const id of ["q", "fState", "fReason", "fLang", "fSource"]) $(id).addEventListener("input", renderList);
+
+async function refresh() {
+  try {
+    const src = $("fSource").value;
+    const [list, m] = await Promise.all([api("/api/conversations"), api(`/api/metrics${src ? `?source=${src}` : ""}`)]);
+    convs = list; renderList(); renderFigures(m);
+  } catch (e) { $("count").textContent = `Couldn't refresh: ${e.message}`; }
+}
+$("fSource").addEventListener("input", refresh);
+refresh(); renderDetail();
+setInterval(() => { refresh(); if (selectedId && tab === "chat") loadSelected(); }, 5000);
+</script>
+</body>
+</html>
