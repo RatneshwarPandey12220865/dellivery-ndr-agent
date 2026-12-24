@@ -3,6 +3,8 @@ Uses a temporary SQLite file and FakeTMS; no network."""
 import asyncio
 import datetime as dt
 
+import pytest
+
 from app.api import conversations
 from app.config import settings
 from app.service import ConversationService
@@ -207,3 +209,18 @@ def test_webhook_requires_token_when_secret_set(env, monkeypatch):
     assert c.post("/api/webhooks/tms?token=wrong", json=body).status_code == 403
     assert c.post("/api/webhooks/tms?token=s3cret", json=body).status_code == 200
     assert c.post("/api/webhooks/tms?token=s3cret", content=b"not json").status_code == 400
+
+
+@pytest.mark.parametrize("text", ["STOP", "message mat bhejo"])
+def test_stop_works_while_the_desk_owns_the_chat(env, text):
+    c = env["client"]
+    cid = start(c)["conversation_id"]
+    c.post(f"/api/conversations/{cid}/takeover", json={"agent": "Fatima"})
+    assert say(c, cid, "kal shaam ko") == []  # the bot stays silent for normal messages
+    assert len(say(c, cid, text)) == 1  # one last confirmation
+    conv = c.get(f"/api/conversations/{cid}").json()
+    assert conv["status"] == "opted_out" and conv["human"] is False
+    assert "AWB1" in env["tms"].opted_out
+    r = c.post(f"/api/conversations/{cid}/desk-message", json={"text": "hello", "agent": "Fatima"})
+    assert r.status_code == 409  # the desk can no longer message them
+    assert say(c, cid, "hello?") == []

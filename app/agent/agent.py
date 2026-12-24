@@ -141,15 +141,15 @@ class Agent:
             self._log(conv, "customer", text)
             return []  # never message an opted-out customer again
         self._log(conv, "customer", text)
-        if conv.human:
-            return []  # a desk agent is handling this conversation
-
         s = analyze(text)
         if s.lang:
             conv.lang = self._brand(conv).language(s.lang)
 
+        # Legal: STOP always works, even while a desk agent owns the chat. So it is checked first.
         if s.opt_out:
             return await self._opt_out(conv)
+        if conv.human:
+            return []  # a desk agent is handling this conversation
 
         if conv.status == "handoff":
             if conv.handoff_reason != "no_reply":
@@ -571,7 +571,7 @@ class Agent:
         except TMSError as e:
             conv.flags.append("opt_out_sync_failed")  # desk retries; we already stopped messaging
             self._event(conv, "opt_out", f"customer sent STOP; TMS opt-out failed ({e.code}), will retry")
-        conv.pending = None
+        conv.pending, conv.human = None, False
         text = self._t(conv, "opt_out_done")
         sent = self._send(conv, text)
         conv.status = "opted_out"  # after the single confirmation, nothing more is ever sent
