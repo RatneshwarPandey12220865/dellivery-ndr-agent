@@ -236,3 +236,24 @@ def test_rate_limiter_waits_when_window_is_full():
     run(go())
     assert len(waits) == 1
     assert waits[0] == pytest.approx(57.0)
+
+
+def test_stops_retrying_when_the_call_budget_is_spent():
+    """A customer is waiting: with the TMS failing, one call stops at its time budget, not after 6 tries."""
+    fake = FakeTMS(fail_plan=["500"] * 10)
+    now = [0.0]
+
+    async def slow_sleep(seconds):  # every back-off "takes" 10 seconds of the budget
+        now[0] += 10
+
+    async def go():
+        tms = TMSClient(api_key="test-key", base_url="http://tms.test", transport=httpx.MockTransport(fake),
+                        limiter=RateLimiter(limit=1000, sleep=slow_sleep), sleep=slow_sleep, max_attempts=6,
+                        call_budget=25, clock=lambda: now[0])
+        async with tms:
+            await tms.list_ndrs()
+
+    with pytest.raises(TMSError) as e:
+        run(go())
+    assert e.value.retryable is True and "out of time" in e.value.message
+    assert len(fake.requests) == 3  # t=0, 10, 20; the next try would start past 25s

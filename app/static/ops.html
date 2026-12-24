@@ -243,7 +243,7 @@ function h(tag, attrs = {}, ...kids) {
     if (v === null || v === undefined || v === false) continue;
     if (k === "class") el.className = v;
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
-    else el.setAttribute(k, v === true ? "" : v);
+    else el.setAttribute(k, v === true ? (k.startsWith("aria-") ? "true" : "") : v);
   }
   for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false)
     el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
@@ -360,6 +360,8 @@ function barcode(text) {
   }
   return h("div", { class: "barcode", "aria-hidden": "true" }, bars);
 }
+const drafts = {};      // conversation id -> unsent desk message
+let renderedId = null;  // the conversation currently drawn in the panel
 function renderDetail() {
   const d = $("detail");
   if (!selected) {
@@ -384,7 +386,7 @@ function renderDetail() {
       field("Failed at", ist(n.attempted_at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))),
     h("div", { class: "wb-outcome" }, badge(c),
       h("span", { class: "what" }, outcomeText(c.outcome) || (c.status === "open" ? "Waiting for the customer" : "")),
-      c.handoff_reason ? h("span", { class: "note" }, `Reason: ${({ no_reply: "no reply after one reminder", write_failed: "TMS write failed", unclear: "bot could not understand", pincode: "pincode kept failing" })[c.handoff_reason] || c.handoff_reason}`) : null,
+      c.handoff_reason ? h("span", { class: "note" }, `Reason: ${({ no_reply: "no reply after one reminder", write_failed: "TMS write failed", unclear: "bot could not understand", pincode: "pincode kept failing", return_needs_desk: "wants a return, brand needs the desk to approve" })[c.handoff_reason] || c.handoff_reason}`) : null,
       (c.flags || []).includes("abusive") ? h("span", { class: "note" }, "Customer was abusive") : null),
   );
 
@@ -420,15 +422,25 @@ function renderDetail() {
   }
 
   const reply = optedOut ? null : h("form", { class: "reply", onsubmit: sendDesk },
-    h("textarea", { id: "deskText", placeholder: c.human ? "Write to the customer" : "Write to the customer (this takes over from the bot)", "aria-label": "Message to customer" }),
+    h("textarea", { id: "deskText", placeholder: c.human ? "Write to the customer" : "Write to the customer (this takes over from the bot)", "aria-label": "Message to customer",
+      oninput: (e) => { drafts[c.id] = e.target.value; } }),
     h("button", { class: "btn primary", type: "submit" }, "Send"));
 
-  const keep = document.activeElement && document.activeElement.id === "deskText" ? $("deskText").value : null;
-  d.replaceChildren(waybill, actions, tabs, body, tab === "chat" ? reply : null);
-  if (keep !== null) { $("deskText").value = keep; $("deskText").focus(); }
+  // The panel redraws every few seconds: keep each conversation's unsent draft, the focus and the cursor.
+  const old = $("deskText"), typing = old && document.activeElement === old && renderedId === c.id;
+  const cursor = typing ? [old.selectionStart, old.selectionEnd] : null;
+  d.replaceChildren(...[waybill, actions, tabs, body, tab === "chat" ? reply : null].filter(Boolean));
+  renderedId = c.id;
+  const box = $("deskText");
+  if (box) {
+    box.value = drafts[c.id] || "";
+    if (cursor) { box.focus(); box.setSelectionRange(...cursor); }
+  }
 }
 
 async function select(id) {
+  // Clear the panel first, so nobody can write to one customer while looking at another.
+  if (id !== selectedId) { selected = null; renderDetail(); }
   selectedId = id; tab = "chat";
   renderList();
   await loadSelected();
@@ -436,38 +448,48 @@ async function select(id) {
 }
 async function loadSelected() {
   if (!selectedId) return renderDetail();
-  try { selected = await api(`/api/conversations/${selectedId}`); } catch (e) { selected = null; }
+  const id = selectedId;
+  let conv = null;
+  try { conv = await api(`/api/conversations/${id}`); } catch (e) { /* shown as "Pick a conversation" */ }
+  if (id !== selectedId) return;  // the agent clicked another row meanwhile: drop this answer
+  selected = conv;
   renderDetail();
 }
 async function loadTimeline(force) {
   renderDetail();
   if (!selected || (!force && timelineCache[selected.awb])) return;
-  try { timelineCache[selected.awb] = await api(`/api/shipments/${selected.awb}/timeline`); }
-  catch (e) { timelineCache[selected.awb] = { error: `Couldn't load the timeline: ${e.message}` }; }
+  const awb = selected.awb;  // the selection may change while this loads
+  try { timelineCache[awb] = await api(`/api/shipments/${awb}/timeline`); }
+  catch (e) { timelineCache[awb] = { error: `Couldn't load the timeline: ${e.message}` }; }
   renderDetail();
 }
 
 // ---------- desk actions ----------
 async function desk(action, text) {
+  const id = selectedId;
   try {
     const path = { takeover: "takeover", handback: "handback", message: "desk-message", close: "close" }[action];
-    selected = await api(`/api/conversations/${selectedId}/${path}`, { method: "POST", body: JSON.stringify({ text: text || "" }) });
+    const conv = await api(`/api/conversations/${id}/${path}`, { method: "POST", body: JSON.stringify({ text: text || "" }) });
+    if (id === selectedId) selected = conv;
     toast({ takeover: "You took over. The bot is silent.", handback: "Handed back to the bot.", message: "Message sent.", close: "Marked as closed." }[action]);
     renderDetail(); refresh();
-  } catch (e) { toast(e.message); }
+  } catch (e) {
+    if (action === "message" && !drafts[id]) { drafts[id] = text; renderDetail(); }  // not sent: give the text back
+    toast(e.message);
+  }
 }
 function sendDesk(e) {
   e.preventDefault();
   const text = $("deskText").value.trim();
   if (!text) return toast("Write a message first.");
-  $("deskText").value = "";
+  $("deskText").value = ""; delete drafts[selectedId];
   desk("message", text);
 }
 function closeConv() {
   // Anything typed in the message box becomes the closing note (it is not sent to the customer).
   const box = $("deskText");
   const note = box ? box.value.trim() : "";
-  if (box) box.value = "";
+  if (box) { box.value = ""; delete drafts[selectedId]; }
   desk("close", note);
 }
 async function retry() {

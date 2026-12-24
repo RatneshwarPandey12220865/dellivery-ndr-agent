@@ -24,6 +24,8 @@ services:
         sync: false
       - key: OPS_PASSWORD          # password for the ops console (/ops), any username
         sync: false
+      - key: WEBHOOK_SECRET        # Render generates it; register /api/webhooks/tms?token=<value> with the TMS
+        generateValue: true
       - key: DB_PATH
         value: data/app.db         # on the free plan this resets on every deploy/restart
       - key: POLLER_ENABLED        # set to 1 to auto-start chats for new NDRs on our TMS key

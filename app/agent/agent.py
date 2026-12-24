@@ -479,14 +479,40 @@ class Agent:
                 outcome = {"action": "rto", "reason": d.get("reason")}
             else:
                 raise ValueError(action)
+            how = ""
         except TMSError as e:
-            return self._write_failed(conv, e)
+            # Retries ran out. The TMS may still have applied the write and only lost the reply:
+            # read the shipment, and if our change is there, it is done.
+            landed = await self._write_landed(conv, action, d) if e.retryable else None
+            if not landed:
+                return self._write_failed(conv, e)
+            outcome, extra = landed
+            how = " (reply was lost; confirmed by reading the shipment)"
 
         conv.outcome = {**outcome, "write_status": "ok", "at": self._now_iso()}
         conv.status, conv.pending = "resolved", None
         conv.resolved_at = self._now_iso()
-        self._event(conv, "tms_write", _describe(outcome))
+        self._event(conv, "tms_write", _describe(outcome) + how)
         return self._send(conv, self._done_text(conv, outcome, extra))
+
+    async def _write_landed(self, conv: Conversation, action: str, d: dict) -> tuple[dict, dict] | None:
+        """After a write gave up: does the shipment already show our change? Returns (outcome, extra) if so."""
+        try:
+            ship = await self.deps.tms.get_shipment(conv.awb, budget=10)
+        except TMSError:
+            return None  # can't tell: treat as failed; the desk retry uses the same key, so no double booking
+        addr = ship.get("address") or {}
+        if action == "reattempt" and ship.get("next_attempt") == {"date": d["date"], "slot": d["slot"]}:
+            return {"action": "reattempt", "date": d["date"], "slot": d["slot"]}, {}
+        if action == "address" and addr.get("line1") == d["line1"] and addr.get("pincode") == d["pincode"]:
+            return {"action": "address_update", "line1": d["line1"], "landmark": d["landmark"],
+                    "pincode": d["pincode"]}, {}
+        if action == "prepaid" and str(ship.get("payment_mode", "")).upper().startswith("PREPAID"):
+            link = ship.get("payment_link")
+            return {"action": "prepaid"}, {"link": f" ({link})" if link else ""}
+        if action == "rto" and ship.get("status") == "RTO_CONFIRMED":
+            return {"action": "rto", "reason": d.get("reason")}, {}
+        return None
 
     async def retry_failed_write(self, conv: Conversation) -> list[str]:
         """Desk action: retry a write that failed because the TMS was down. The idempotency key is
@@ -514,11 +540,12 @@ class Agent:
                 p["data"].pop("slot", None)
                 p["confirming"] = False
                 return self._advance_reattempt(conv)
-            if e.code == "BAD_PINCODE":
+            if e.code in ("BAD_PINCODE", "NOT_SERVICEABLE"):
                 pin = p["data"].pop("pincode", "")
                 p["data"].pop("pincode_ok", None)
                 p["confirming"] = False
-                return self._send(conv, self._t(conv, "bad_pincode", pincode=pin))
+                key = "pincode_unserviceable" if e.code == "NOT_SERVICEABLE" else "bad_pincode"
+                return self._send(conv, self._t(conv, key, pincode=pin))
         # TMS down after all retries, or a rejection we can't fix in chat: the desk takes over.
         # The outcome is kept so the desk can retry it (same idempotency key, so no double booking).
         conv.outcome = {"action": p["action"], **p["data"], "write_status": "failed", "error": e.code}

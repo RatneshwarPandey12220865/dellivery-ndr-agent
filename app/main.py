@@ -58,6 +58,8 @@ if settings.enable_eval_hooks:
     app.include_router(eval_hooks.router)
 
 STATIC = os.path.join(os.path.dirname(__file__), "static")
+# Browsers must re-check on every load, or the desk keeps using an old console after a deploy.
+NO_CACHE = {"Cache-Control": "no-cache"}
 
 
 @app.get("/", include_in_schema=False)
@@ -67,12 +69,12 @@ async def root():
 
 @app.get("/ops", include_in_schema=False, dependencies=[Depends(require_ops)])
 async def ops_console():
-    return FileResponse(os.path.join(STATIC, "ops.html"))
+    return FileResponse(os.path.join(STATIC, "ops.html"), headers=NO_CACHE)
 
 
 @app.get("/chat/{conversation_id}", include_in_schema=False)
 async def customer_chat(conversation_id: str):
-    return FileResponse(os.path.join(STATIC, "chat.html"))
+    return FileResponse(os.path.join(STATIC, "chat.html"), headers=NO_CACHE)
 
 
 @app.get("/health")

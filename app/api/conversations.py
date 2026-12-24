@@ -9,6 +9,8 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import logging
+import os
+import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
@@ -198,7 +200,15 @@ async def tms_webhook(request: Request):
     slow webhooks). The poller still runs, because the TMS webhook drops events."""
     if not settings.tms_api_key:
         raise HTTPException(503, "no TMS key configured")
-    payload = await request.json()
+    secret = os.getenv("WEBHOOK_SECRET", "")
+    if secret and not secrets.compare_digest(request.query_params.get("token", ""), secret):
+        raise HTTPException(403, "bad webhook token")
+    try:
+        payload = await request.json()
+    except ValueError:
+        raise HTTPException(400, "body must be JSON")
+    if not isinstance(payload, dict):
+        raise HTTPException(400, "body must be a JSON object")
 
     async def work():
         try:
@@ -206,5 +216,10 @@ async def tms_webhook(request: Request):
         except Exception as e:  # never let a bad webhook crash anything
             log.warning("webhook handling failed: %s", type(e).__name__)
 
-    asyncio.create_task(work())
+    task = asyncio.create_task(work())
+    _background.add(task)  # keep a reference, or the task can be garbage-collected mid-run
+    task.add_done_callback(_background.discard)
     return {"ok": True}
+
+
+_background: set[asyncio.Task] = set()

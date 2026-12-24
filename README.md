@@ -57,6 +57,9 @@ until a real WhatsApp rate is known.
 | `POLL_MAX_NEW_PER_CYCLE` | `10` | Cap on new chats per poll |
 | `REMINDER_AFTER_MINUTES` / `HANDOFF_AFTER_MINUTES` | `30` / `60` | No reply: one reminder, then the desk |
 
+| `OPS_PASSWORD` | | Password for the ops console (any username). Always set it on a deployed instance |
+| `WEBHOOK_SECRET` | | If set, the TMS webhook must be called as `/api/webhooks/tms?token=<secret>` |
+| `TMS_CALL_BUDGET_SECONDS` | `30` | Longest one TMS call may keep retrying before giving up |
 | `BRANDS_CONFIG` | `config/brands.json` | Per-brand rules (see below) |
 
 Opt-out scope: live chats block the phone number; chats started through the eval hooks block the
@@ -92,6 +95,8 @@ Design choices:
 - **The LLM never writes customer-facing text.** Every reply is a fixed template, so the bot cannot
   promise a refund, discount or free delivery.
 - **Addresses never go to the LLM**, and everything that does is masked first.
+- **Lost replies are checked, not guessed.** If a write runs out of retries, the agent reads the shipment
+  back. If the change is there, the customer is told it is done; if not, the desk takes over.
 - **Confirm before writing.** Every outcome is read back to the customer; only a "yes" writes to the TMS.
 
 ```bash
@@ -116,7 +121,7 @@ uvicorn app.main:app --reload
 ## Deploy (Render)
 
 `render.yaml` is a Render Blueprint: Dashboard → **New** → **Blueprint** → pick this repo, then type in
-the three secrets it asks for (`TMS_API_KEY`, `DEEPSEEK_API_KEY`, `OPS_PASSWORD`). It runs one uvicorn
+the three secrets it asks for (`TMS_API_KEY`, `DEEPSEEK_API_KEY`, `OPS_PASSWORD`). `WEBHOOK_SECRET` is generated for you. It runs one uvicorn
 worker (conversation locks and the TMS rate limiter live in one process) with the eval hooks on.
 On the free plan the SQLite file resets on every restart and the service sleeps after 15 idle minutes;
 for the pilot, use a paid plan with a persistent disk mounted at `data/`.
@@ -124,7 +129,7 @@ for the pilot, use a paid plan with a persistent disk mounted at `data/`.
 ## Tests
 
 ```bash
-python -m pytest -q          # 104 tests, offline, against a fake TMS that fails on purpose
+python -m pytest -q          # offline, against a fake TMS that fails on purpose
 python -m ruff check .       # lint (rules in pyproject.toml)
 python -m scripts.smoke_tms  # live, against the TMS sandbox (about 80 seconds)
 ```

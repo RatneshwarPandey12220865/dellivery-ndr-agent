@@ -12,6 +12,7 @@ from app.agent.agent import Agent, AgentDeps, MemoryOptOuts
 from app.agent.fake_tms import FakeTMS
 from app.agent.nlu import analyze, detect_language, parse_address
 from app.agent.templates import LANGS, T
+from app.tms.client import TMSError
 from tests.conftest import ndr
 
 WED_9AM = dt.datetime(2026, 12, 23, 9, 0, tzinfo=dates.IST)
@@ -325,3 +326,45 @@ def test_every_template_has_every_language():
 def test_signals_do_not_confuse_phone_band_with_off_topic():
     s = analyze("Sorry phone band tha. kal shaam ko bhej do")
     assert not s.off_topic and s.when.slot == "evening"
+
+
+# ---------------------------------------------------------------- lost write responses
+
+
+@pytest.mark.parametrize("turns,reason,action", [
+    (["tomorrow morning", "yes"], "CUSTOMER_NOT_REACHABLE", "reattempt"),
+    (["House 12, Rose Lane, near post office, 110016", "yes"], "ADDRESS_ISSUE", "address"),
+    (["I'll pay online", "yes"], "COD_NOT_READY", "prepaid"),
+    (["I never ordered this", "yes"], "CUSTOMER_NOT_REACHABLE", "rto"),
+])
+def test_write_whose_reply_was_lost_is_confirmed_from_the_shipment(turns, reason, action):
+    """The TMS applied the write but every retry lost the reply: read the shipment, don't hand off."""
+    tms = FakeTMS(now=lambda: WED_9AM, lose_responses=1)
+    c, tms, replies = chat(turns, reason=reason, tms=tms)
+    assert c.status == "resolved" and c.outcome["write_status"] == "ok"
+    assert [w[0] for w in writes(tms)] == [action]  # applied exactly once
+    assert any("reply was lost" in e["detail"] for e in c.events)
+
+
+def test_lost_reply_and_unreadable_shipment_goes_to_desk_without_double_booking():
+    tms = FakeTMS(now=lambda: WED_9AM, lose_responses=1, fail_reads=5)
+    c, tms, replies = chat(["tomorrow morning", "yes"], tms=tms)
+    assert c.status == "handoff" and c.outcome["write_status"] == "failed"
+    assert len(writes(tms, "reattempt")) == 1
+
+
+def test_write_that_never_landed_is_not_reported_as_done():
+    tms = FakeTMS(now=lambda: WED_9AM, fail_writes=1)
+    c, tms, replies = chat(["tomorrow morning", "yes"], tms=tms)
+    assert c.status == "handoff" and writes(tms) == []
+
+
+def test_tms_not_serviceable_on_write_asks_for_another_pincode():
+    class PincodeCheckDown(FakeTMS):
+        async def check_pincode(self, pincode):  # pre-check unavailable, so only the write can reject it
+            raise TMSError(None, "UNAVAILABLE", "down", retryable=True)
+
+    tms = PincodeCheckDown(now=lambda: WED_9AM, unserviceable={"999999"})
+    c, tms, replies = chat(["House 12, Rose Lane, near post office, 999999", "yes"], reason="ADDRESS_ISSUE", tms=tms)
+    assert c.status == "open" and "999999" in replies[2][0]
+    assert writes(tms) == []

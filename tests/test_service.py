@@ -195,3 +195,15 @@ def test_desk_retry_after_tms_outage(env):
     assert len(env["tms"].writes) == 1
     env["client"].post(f"/api/conversations/{cid}/retry-write")  # a second click does nothing
     assert len(env["tms"].writes) == 1
+
+
+def test_webhook_requires_token_when_secret_set(env, monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "tms_api_key", "k1")
+    monkeypatch.setenv("WEBHOOK_SECRET", "s3cret")
+    c = env["client"]
+    body = {"event": "ndr.created", "data": {"awb": "AWB1"}}
+    assert c.post("/api/webhooks/tms", json=body).status_code == 403
+    assert c.post("/api/webhooks/tms?token=wrong", json=body).status_code == 403
+    assert c.post("/api/webhooks/tms?token=s3cret", json=body).status_code == 200
+    assert c.post("/api/webhooks/tms?token=s3cret", content=b"not json").status_code == 400

@@ -13,6 +13,8 @@ class Settings:
     tms_rate_limit_per_minute: int = int(os.getenv("TMS_RATE_LIMIT_PER_MINUTE", "30"))
     tms_max_attempts: int = int(os.getenv("TMS_MAX_ATTEMPTS", "6"))
     tms_timeout_seconds: float = float(os.getenv("TMS_TIMEOUT_SECONDS", "15"))
+    # One call (all retries together) gives up after this long; a lost write is then checked by reading the shipment.
+    tms_call_budget_seconds: float = float(os.getenv("TMS_CALL_BUDGET_SECONDS", "30"))
 
     deepseek_api_key: str = os.getenv("DEEPSEEK_API_KEY", "")
 

@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt ruff
+      - name: Lint
+        run: ruff check .
+      - name: Unit and API tests (offline, fake TMS)
+        run: python -m pytest -q
+      - name: Replay the 300 sample conversations (rules only, no network)
+        run: python -m scripts.eval_samples
+        env:
+          DEEPSEEK_API_KEY: ""
+          PYTHONIOENCODING: utf-8
