@@ -69,11 +69,12 @@ rework first.
 (today to 3 days, no Sundays), corrected address with landmark and pincode serviceability check,
 prepaid switch, RTO when the customer insists, opt-out; one reminder, then the desk; polite close on
 abuse; TMS client (rate limit, backoff, pagination, idempotent writes); web chat; ops console with
-takeover, timeline and metrics; eval harness on the 300 samples.
+takeover, timeline and metrics; per-brand
+rules; eval harness on the 300 samples.
 
 **Out:** real WhatsApp sending (needs a business account and approved templates; the agent logic does
 not change with the channel); refunds, discounts or free delivery (never); voice calls; courier
-routing; geocoding beyond the pincode check; per-brand configuration.
+routing; geocoding beyond the pincode check.
 
 ## 6. Risks and how they are handled
 

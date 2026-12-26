@@ -3,10 +3,13 @@
 An AI agent that chats with customers after a failed cash-on-delivery attempt, fixes the problem
 (new slot, corrected address, switch to prepaid) and writes the outcome back to the Dellivery TMS.
 
-Work in progress. Done so far: the TMS client, the conversation agent, storage, the eval hooks,
-the NDR poller, the reminder loop, the ops console and the customer web chat.
-Next: deployment. The discovery note (users, metrics, scope, risks) is in
-[docs/discovery.md](docs/discovery.md).
+It handles all 5 failure reasons in English, Hinglish, Hindi and Tamil, with an ops console where the
+desk can take over any chat.
+
+**Live app:** https://dellivery-ndr-agent-d9y3.onrender.com (free plan: the first visit after a quiet spell takes about a minute)
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): how it is built, and why
+- [docs/discovery.md](docs/discovery.md): users, metrics, scope and risks
 
 ## Screens
 
@@ -27,6 +30,37 @@ Metric definitions live in `app/metrics.py`. "Rescued" means re-attempt, address
 to the TMS; an RTO is resolved but not rescued. Cost per rescue = (LLM cost + messaging cost) /
 rescued, where messaging cost is an assumption (`MSG_COST_INR_PER_CONVERSATION`, default ₹0.35)
 until a real WhatsApp rate is known.
+
+## Test logins
+
+| Screen | How to sign in |
+|---|---|
+| Ops console `/ops` | Run locally with `OPS_PASSWORD` empty: no sign-in. On a deployed instance: any username, plus the password set in `OPS_PASSWORD` |
+| Customer chat `/chat/{id}` | No login; the conversation link is the access |
+| Eval hooks `/api/eval/...` | No login; send your own TMS sandbox key as `tms_api_key` |
+
+## Feature status
+
+| Item | Status |
+|---|---|
+| M1 Discovery note | Done: [docs/discovery.md](docs/discovery.md) |
+| M2 TMS client: retries, rate limit, paging, idempotency | Done |
+| M3 Conversation agent, 4 languages, one reminder | Done |
+| M4 Write-back and per-shipment timeline | Done |
+| M5 Ops console: filters, takeover, metrics | Done |
+| M6 PII masking, no refund promises, STOP | Done |
+| G1 Eval harness and cost per rescue | Done (messaging cost is an assumption) |
+| G2 Per-brand rules | Done, with two example brands |
+| Bonus: pincode serviceability, Hindi and Tamil script replies | Done; wording not yet checked by a native speaker |
+| Bonus: outbound voice call | Not built |
+| Real WhatsApp sending | Not built (web chat instead) |
+
+## AI usage log
+
+| Where | How AI was used |
+|---|---|
+| Building | Claude Code (Anthropic's coding assistant) wrote much of the code, tests and documents, directed by me. It also ran the tests and checked the console in a browser |
+| In the product | DeepSeek labels a masked customer message only when the rules cannot read it. It never writes to the customer |
 
 ## API
 
@@ -56,7 +90,6 @@ until a real WhatsApp rate is known.
 | `POLL_MAX_AGE_MINUTES` | `120` | Only failures this recent get a chat |
 | `POLL_MAX_NEW_PER_CYCLE` | `10` | Cap on new chats per poll |
 | `REMINDER_AFTER_MINUTES` / `HANDOFF_AFTER_MINUTES` | `30` / `60` | No reply: one reminder, then the desk |
-
 | `OPS_PASSWORD` | | Password for the ops console (any username). Always set it on a deployed instance |
 | `WEBHOOK_SECRET` | | If set, the TMS webhook must be called as `/api/webhooks/tms?token=<secret>` |
 | `TMS_CALL_BUDGET_SECONDS` | `30` | Longest one TMS call may keep retrying before giving up |
