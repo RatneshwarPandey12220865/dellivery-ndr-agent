@@ -62,8 +62,9 @@ def main(base: str) -> int:
         print(f"  TMS: status={shipment['status']} next={shipment.get('next_attempt')} pay={shipment['payment_mode']} "
               f"opted_out={shipment['opted_out']}  -> {'PASS' if ok else 'FAIL'}  ({time.monotonic() - t0:.1f}s)")
         print(f"  TMS timeline: {[e['event'] for e in shipment['timeline']]}")
-        print(f"  our timeline: {len(timeline['events'])} events, e.g. "
-              f"{[e['type'] for e in timeline['events'] if e['type'] not in ('message_in', 'message_out')]}")
+        if "events" in timeline:  # needs the ops password, so a deployed server leaves it out
+            print(f"  our timeline: {len(timeline['events'])} events, e.g. "
+                  f"{[e['type'] for e in timeline['events'] if e['type'] not in ('message_in', 'message_out')]}")
     print(f"\n{len(CASES) - failed}/{len(CASES)} passed")
     return 1 if failed else 0
 
