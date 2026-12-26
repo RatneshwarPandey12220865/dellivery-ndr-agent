@@ -1,4 +1,4 @@
-"""FastAPI app: API routes plus two background loops (NDR poller, no-reply reminders)."""
+"""FastAPI app: API routes plus background loops (NDR poller, no-reply reminders, opt-out retries)."""
 import asyncio
 import contextlib
 import logging
@@ -37,7 +37,8 @@ async def _loop(name: str, seconds: float, fn):
 
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI):
-    tasks = []
+    # Always on: a STOP must reach the TMS even if it was down when the customer wrote.
+    tasks = [asyncio.create_task(_loop("opt-out sync", 60, service.opt_out_sync_tick))]
     if settings.silence_check_enabled:
         tasks.append(asyncio.create_task(_loop("silence check", 60, service.silence_tick)))
     if settings.poller_enabled and settings.tms_api_key:

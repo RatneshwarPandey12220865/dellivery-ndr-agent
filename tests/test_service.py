@@ -9,6 +9,7 @@ from app.api import conversations
 from app.config import settings
 from app.service import ConversationService
 from app.store import Store
+from app.tms import TMSError
 from tests.conftest import NOW, fresh_ndr
 
 
@@ -224,3 +225,38 @@ def test_stop_works_while_the_desk_owns_the_chat(env, text):
     r = c.post(f"/api/conversations/{cid}/desk-message", json={"text": "hello", "agent": "Fatima"})
     assert r.status_code == 409  # the desk can no longer message them
     assert say(c, cid, "hello?") == []
+
+
+def test_stop_reaches_the_tms_after_an_outage(env):
+    c, svc, tms = env["client"], env["svc"], env["tms"]
+    cid = start(c)["conversation_id"]
+    tms.fail_writes = 2  # down for the STOP itself and for the first background retry
+    assert len(say(c, cid, "STOP")) == 1
+    assert "AWB1" not in tms.opted_out
+    assert c.get(f"/api/conversations/{cid}").json()["needs_desk"] is True
+
+    assert asyncio.run(svc.opt_out_sync_tick()) == 0  # still down: stays in the queue
+    assert asyncio.run(svc.opt_out_sync_tick()) == 1  # back up: delivered
+    assert "AWB1" in tms.opted_out
+    assert asyncio.run(svc.opt_out_sync_tick()) == 0  # nothing left to do
+    conv = c.get(f"/api/conversations/{cid}").json()
+    assert conv["status"] == "opted_out" and conv["needs_desk"] is False
+    assert sum(m["role"] == "bot" for m in conv["messages"]) == 2  # opening + one confirmation, no extra message
+
+
+def test_refused_opt_out_is_not_retried_forever_and_stays_with_the_desk(env, monkeypatch):
+    c, svc, tms = env["client"], env["svc"], env["tms"]
+    cid = start(c)["conversation_id"]
+    tms.fail_writes = 1
+    say(c, cid, "STOP")
+    calls = []
+
+    async def refuse(awb):
+        calls.append(awb)
+        raise TMSError(404, "NOT_FOUND", "unknown AWB", retryable=False)
+
+    monkeypatch.setattr(tms, "opt_out", refuse)
+    assert asyncio.run(svc.opt_out_sync_tick()) == 0
+    assert asyncio.run(svc.opt_out_sync_tick()) == 0
+    assert calls == ["AWB1"]
+    assert c.get(f"/api/conversations/{cid}").json()["needs_desk"] is True

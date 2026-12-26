@@ -106,6 +106,7 @@ class FakeTMS:
         return {"status": "RTO"}
 
     async def opt_out(self, awb):
-        self.opted_out.add(awb)
+        if not self.fail_writes:
+            self.opted_out.add(awb)
         self._write("opt_out", awb, {}, idempotency_key(awb, "opt-out", {}))
         return {"opted_out": True}

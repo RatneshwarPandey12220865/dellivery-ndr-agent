@@ -157,6 +157,23 @@ class ConversationService:
                 changed += 1
         return changed
 
+    # ---------------------------------------------------------------- STOP that the TMS missed
+
+    async def opt_out_sync_tick(self) -> int:
+        """Re-send opt-outs that failed while the TMS was down. Returns how many reached the TMS."""
+        synced = 0
+        for conv_id in self.store.unsynced_opt_out_ids():
+            async with self._locks[conv_id]:
+                conv, tms_key, source = self.store.load_conversation(conv_id)
+                async with self.tms_factory(tms_key) as tms:
+                    answered = await self._agent(tms, tms_key, source).retry_opt_out(conv)
+                # Saving also moves a failed one to the back of the queue for the next round.
+                self.store.save_conversation(conv, tms_key=tms_key, source=source)
+            if not answered:
+                break  # the TMS is still down: don't spend the rate limit on the rest
+            synced += "opt_out_sync_failed" not in conv.flags
+        return synced
+
     # ---------------------------------------------------------------- poll the NDR feed
 
     async def poll_once(self, tms_key: str) -> int:

@@ -113,6 +113,15 @@ class Store:
             rows = self._db.execute("SELECT id FROM conversations WHERE status='open'").fetchall()
         return [r["id"] for r in rows]
 
+    def unsynced_opt_out_ids(self) -> list[str]:
+        """Customers who said STOP but whose opt-out has not reached the TMS yet, longest untouched first."""
+        with self._lock:
+            rows = self._db.execute(
+                """SELECT id FROM conversations WHERE status='opted_out'
+                   AND data LIKE '%"opt_out_sync_failed"%' AND data NOT LIKE '%"opt_out_sync_rejected"%'
+                   ORDER BY updated_at""").fetchall()
+        return [r["id"] for r in rows]
+
     # ---------------------------------------------------------------- opt-outs
 
     def is_opted_out(self, key: str) -> bool:

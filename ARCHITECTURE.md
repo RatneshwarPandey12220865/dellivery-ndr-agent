@@ -148,6 +148,8 @@ reminder and unclear-reply counts, the desk takeover flag and the LLM token coun
 - Messages that look like an address never go to the LLM. Phones, emails, numbers and the customer's
   name are masked in everything else.
 - TMS logs hold only method, path, status and attempt number.
+- If the TMS is down when a customer says STOP, our own list blocks them at once, and a background job
+  re-sends the opt-out every minute until the TMS accepts it.
 - Opt-out phone numbers are stored as hashes.
 - The console needs a password when `OPS_PASSWORD` is set.
 

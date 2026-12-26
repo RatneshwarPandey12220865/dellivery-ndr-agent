@@ -569,13 +569,29 @@ class Agent:
             await self.deps.tms.opt_out(conv.awb)
             self._event(conv, "opt_out", "customer sent STOP; TMS opt-out done")
         except TMSError as e:
-            conv.flags.append("opt_out_sync_failed")  # desk retries; we already stopped messaging
+            conv.flags.append("opt_out_sync_failed")  # retried in the background; we already stopped messaging
             self._event(conv, "opt_out", f"customer sent STOP; TMS opt-out failed ({e.code}), will retry")
         conv.pending, conv.human = None, False
         text = self._t(conv, "opt_out_done")
         sent = self._send(conv, text)
         conv.status = "opted_out"  # after the single confirmation, nothing more is ever sent
         return sent
+
+    async def retry_opt_out(self, conv: Conversation) -> bool:
+        """Send a failed opt-out to the TMS again. Never messages the customer. The key is the same
+        as the first time, so repeating it is safe. False: the TMS is still down, try again later."""
+        try:
+            await self.deps.tms.opt_out(conv.awb)
+        except TMSError as e:
+            if e.retryable:
+                return False
+            # The TMS refused it, so repeating won't help. The first flag stays, so the desk still sees it.
+            conv.flags.append("opt_out_sync_rejected")
+            self._event(conv, "opt_out", f"TMS refused the opt-out ({e.code}); the desk must check it")
+            return True
+        conv.flags.remove("opt_out_sync_failed")
+        self._event(conv, "opt_out", "TMS opt-out done on a later retry")
+        return True
 
     def _silent_opt_out(self, conv: Conversation, why: str) -> Conversation:
         conv.status = "opted_out"
