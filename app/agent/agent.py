@@ -160,6 +160,10 @@ class Agent:
                 return []
             conv.status = "open"
         if conv.status == "resolved":
+            if "ask_day_after_address" in conv.flags:
+                replies = await self._day_after_address(conv, s)
+                if replies is not None:
+                    return replies
             if "already_done_sent" in conv.flags:
                 return []
             conv.flags.append("already_done_sent")
@@ -213,6 +217,39 @@ class Agent:
                 conv.pending = None
             return self._send(conv, self._t(conv, "what_to_change", question=self._question(conv)))
         return None  # something else: route it normally (they may have changed their mind)
+
+    async def _day_after_address(self, conv: Conversation, s: Signals) -> list[str] | None:
+        """The address is saved and we asked which day to bring the parcel. The chat stays resolved,
+        so an unanswered question costs nothing. None: the message is about something else."""
+        p = conv.pending
+        confirming = bool(p and p["confirming"])
+        if s.abuse:
+            self._end_day_question(conv)
+            conv.flags.append("abusive")
+            return self._send(conv, self._t(conv, "close_abuse"))
+        if s.promise_request:
+            self._event(conv, "intent", "asked for discount/refund: refused")
+            return self._send(conv, self._t(conv, "no_promise"))
+        if self._is_reschedule(s):
+            self._start_pending(conv, "reattempt")
+            self._merge_details(conv, s)
+            return self._advance_reattempt(conv)
+        if confirming and s.yes:
+            return await self._apply(conv)
+        if confirming and s.no:
+            self._start_pending(conv, "reattempt")
+            conv.pending = {"action": "reattempt", "data": {}, "confirming": False}
+            return self._send(conv, self._t(conv, "what_to_change", question=self._question(conv)))
+        self._end_day_question(conv)
+        if s.yes or s.no:  # "ok thanks" or "no need": stop asking
+            return self._send(conv, self._t(conv, "address_only"))
+        return None
+
+    @staticmethod
+    def _end_day_question(conv: Conversation) -> None:
+        conv.pending = None
+        if "ask_day_after_address" in conv.flags:
+            conv.flags.remove("ask_day_after_address")
 
     async def _route(self, conv: Conversation, s: Signals) -> list[str]:
         if s.rto:
@@ -491,9 +528,15 @@ class Agent:
 
         conv.outcome = {**outcome, "write_status": "ok", "at": self._now_iso()}
         conv.status, conv.pending = "resolved", None
-        conv.resolved_at = self._now_iso()
+        conv.resolved_at = conv.resolved_at or self._now_iso()  # the first save counts
         self._event(conv, "tms_write", _describe(outcome) + how)
-        return self._send(conv, self._done_text(conv, outcome, extra))
+        self._end_day_question(conv)
+        text = self._done_text(conv, outcome, extra)
+        if outcome["action"] == "address_update" and self._brand(conv).allows("reattempt"):
+            conv.flags.append("ask_day_after_address")
+            conv.pending = {"action": "reattempt", "data": {}, "confirming": False}
+            text += "\n" + self._t(conv, "ask_day_slot")
+        return self._send(conv, text)
 
     async def _write_landed(self, conv: Conversation, action: str, d: dict) -> tuple[dict, dict] | None:
         """After a write gave up: does the shipment already show our change? Returns (outcome, extra) if so."""

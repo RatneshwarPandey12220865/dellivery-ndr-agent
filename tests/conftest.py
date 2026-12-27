@@ -33,7 +33,7 @@ def fresh_ndr(i, minutes_ago=5, **kw):
 @pytest.fixture(autouse=True)
 def ignore_local_env(monkeypatch):
     """A developer's .env (console password, webhook token) must not change how the tests behave."""
-    for name in ("OPS_PASSWORD", "WEBHOOK_SECRET"):
+    for name in ("OPS_PASSWORD", "WEBHOOK_SECRET", "DATABASE_URL"):
         monkeypatch.delenv(name, raising=False)
 
 

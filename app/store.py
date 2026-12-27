@@ -1,18 +1,22 @@
 """SQLite storage: conversations (with their full timeline), opt-outs, and NDRs already seen.
 
-SQLite is enough for a pilot on one server (one file, no setup). The interface is small so it can
-move to Postgres later without touching the agent.
+SQLite is the default (one file, no setup). If DATABASE_URL is set, the same tables live in Postgres
+(e.g. Supabase), so chats survive restarts. `open_store` falls back to SQLite when Postgres can't be
+reached at startup. It never switches while running: that would split chats across two databases.
 """
 from __future__ import annotations
 
 import datetime as dt
 import hashlib
 import json
+import logging
 import os
 import sqlite3
 import threading
 
 from app.safety.pii import phone_hash
+
+log = logging.getLogger("store")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS conversations (
@@ -54,6 +58,8 @@ def _now() -> str:
 
 
 class Store:
+    backend = "sqlite"
+
     def __init__(self, path: str):
         if path != ":memory:":
             os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
@@ -162,6 +168,61 @@ class Store:
         with self._lock:
             self._db.execute("INSERT INTO kv (k, v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, v))
             self._db.commit()
+
+
+class _Postgres:
+    """Gives a psycopg connection the few sqlite3 methods Store uses, so the SQL stays in one place."""
+
+    def __init__(self, url: str):
+        import psycopg  # only needed when DATABASE_URL is set
+        from psycopg.rows import dict_row
+
+        self._connect = lambda: psycopg.connect(url, autocommit=True, row_factory=dict_row, connect_timeout=10,
+                                                prepare_threshold=None)  # poolers dislike prepared statements
+        self._lost = psycopg.OperationalError
+        self._conn = self._connect()
+
+    def execute(self, sql: str, args=()):
+        sql = _to_postgres(sql)
+        try:
+            return self._conn.execute(sql, list(args) or None)
+        except self._lost:  # an idle connection was dropped: reconnect once (every statement is safe to repeat)
+            self._conn = self._connect()
+            return self._conn.execute(sql, list(args) or None)
+
+    def commit(self) -> None:
+        pass  # autocommit
+
+
+def _to_postgres(sql: str) -> str:
+    if ignore := sql.lstrip().startswith("INSERT OR IGNORE"):
+        sql = sql.replace("INSERT OR IGNORE", "INSERT", 1)
+    sql = sql.replace("?", "%s")
+    return sql + " ON CONFLICT DO NOTHING" if ignore else sql
+
+
+class PostgresStore(Store):
+    backend = "postgres"
+
+    def __init__(self, url: str):
+        self._db = _Postgres(url)
+        self._lock = threading.Lock()
+        schema = "\n".join(line.split("--")[0] for line in SCHEMA.splitlines())
+        for statement in filter(str.strip, schema.split(";")):
+            self._db.execute(statement)
+        # Supabase serves public tables over its web API unless row level security is on. With no
+        # policies, only this server's database login can read them.
+        for table in ("conversations", "optouts", "seen_ndrs", "kv"):
+            self._db.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
+
+
+def open_store(database_url: str, sqlite_path: str) -> Store:
+    if database_url:
+        try:
+            return PostgresStore(database_url)
+        except Exception as e:  # never let the database stop the app; the URL holds a password, so log the type only
+            log.warning("Postgres not available (%s); using SQLite", type(e).__name__)
+    return Store(sqlite_path)
 
 
 class StoreOptOuts:

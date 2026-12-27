@@ -368,3 +368,28 @@ def test_tms_not_serviceable_on_write_asks_for_another_pincode():
     c, tms, replies = chat(["House 12, Rose Lane, near post office, 999999", "yes"], reason="ADDRESS_ISSUE", tms=tms)
     assert c.status == "open" and "999999" in replies[2][0]
     assert writes(tms) == []
+
+
+FULL_ADDRESS = "Flat 302, Shanti Apartments, near City Mall, pincode 560038"
+
+
+def test_after_an_address_fix_a_new_day_can_be_booked():
+    tms = FakeTMS(now=lambda: WED_9AM)
+    conv, _, _ = chat([FULL_ADDRESS, "yes", "tomorrow evening", "yes"], reason="ADDRESS_ISSUE", tms=tms)
+    assert [w[0] for w in tms.writes] == ["address", "reattempt"]
+    assert conv.status == "resolved" and conv.outcome["action"] == "reattempt"
+
+
+@pytest.mark.parametrize("answer", ["no", "ok thanks", "नहीं"])
+def test_declining_the_day_question_keeps_only_the_address(answer):
+    tms = FakeTMS(now=lambda: WED_9AM)
+    conv, _, _ = chat([FULL_ADDRESS, "yes", answer], reason="ADDRESS_ISSUE", tms=tms)
+    assert [w[0] for w in tms.writes] == ["address"]
+    assert conv.status == "resolved" and conv.outcome["action"] == "address_update" and conv.pending is None
+
+
+def test_abuse_or_sunday_after_an_address_fix_never_undoes_the_rescue():
+    tms = FakeTMS(now=lambda: WED_9AM)
+    conv, _, _ = chat([FULL_ADDRESS, "yes", "sunday morning", "you useless idiots"], reason="ADDRESS_ISSUE", tms=tms)
+    assert [w[0] for w in tms.writes] == ["address"]
+    assert conv.status == "resolved" and conv.outcome["action"] == "address_update"

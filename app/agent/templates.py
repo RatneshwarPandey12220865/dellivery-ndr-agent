@@ -157,6 +157,12 @@ T: dict[str, dict[str, str]] = {
         "hi": "हो गया! आपका पता अपडेट हो गया है, कूरियर अगली बार इसी पते पर आएगा।",
         "ta": "முடிந்தது! உங்கள் முகவரி புதுப்பிக்கப்பட்டது, அடுத்த முறை கூரியர் இந்த முகவரிக்கு வருவார்.",
     },
+    "address_only": {
+        "en": "No problem. Your new address is saved, and the courier will use it on the next attempt.",
+        "hinglish": "Koi baat nahi. Aapka naya address save hai, courier agli baar isi par aayega.",
+        "hi": "कोई बात नहीं। आपका नया पता सेव है, कूरियर अगली बार इसी पर आएगा।",
+        "ta": "பரவாயில்லை. உங்கள் புதிய முகவரி சேமிக்கப்பட்டது, அடுத்த முறை கூரியர் இந்த முகவரிக்கு வருவார்.",
+    },
     # ------------------------------------------------------------ prepaid
     "confirm_prepaid": {
         "en": "Just to confirm: we'll switch this order to online payment and send you a payment link. Is that correct?",

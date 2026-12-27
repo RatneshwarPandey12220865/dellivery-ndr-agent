@@ -47,7 +47,7 @@ until a real WhatsApp rate is known.
 | M1 Discovery note | Done: [docs/discovery.md](docs/discovery.md) |
 | M2 TMS client: retries, rate limit, paging, idempotency | Done |
 | M3 Conversation agent, 4 languages, one reminder | Done |
-| M4 Write-back and per-shipment timeline | Done |
+| M4 Write-back and per-shipment timeline | Done. After an address fix the bot also offers to book a new day |
 | M5 Ops console: filters, takeover, metrics | Done |
 | M6 PII masking, no refund promises, STOP | Done |
 | G1 Eval harness and cost per rescue | Done (messaging cost is an assumption) |
@@ -91,6 +91,7 @@ until a real WhatsApp rate is known.
 | `POLL_MAX_AGE_MINUTES` | `120` | Only failures this recent get a chat |
 | `POLL_MAX_NEW_PER_CYCLE` | `10` | Cap on new chats per poll |
 | `REMINDER_AFTER_MINUTES` / `HANDOFF_AFTER_MINUTES` | `30` / `60` | No reply: one reminder, then the desk |
+| `DATABASE_URL` | | Optional Postgres (Supabase Session pooler). Empty or unreachable at startup: SQLite |
 | `OPS_PASSWORD` | | Password for the ops console (any username). Always set it on a deployed instance |
 | `WEBHOOK_SECRET` | | If set, the TMS webhook must be called as `/api/webhooks/tms?token=<secret>` |
 | `TMS_CALL_BUDGET_SECONDS` | `30` | Longest one TMS call may keep retrying before giving up |

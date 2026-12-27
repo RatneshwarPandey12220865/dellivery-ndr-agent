@@ -158,7 +158,6 @@ reminder and unclear-reply counts, the desk takeover flag and the LLM token coun
 | Limit | Next step |
 |---|---|
 | Web chat only | WhatsApp Business API; the agent logic does not change |
-| An address fix does not also book a new day | Ask for a day and slot after the address |
 | Single process | PostgreSQL for data, Redis for locks and rate limits |
 | Each chat's TMS key is stored unencrypted in SQLite | Encrypt it or use a secrets manager |
 | On Render's free plan the database resets on restart | Paid plan with a persistent disk |

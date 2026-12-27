@@ -22,6 +22,8 @@ class Settings:
     enable_eval_hooks: bool = os.getenv("ENABLE_EVAL_HOOKS", "0") == "1"
 
     db_path: str = os.getenv("DB_PATH", "data/app.db")
+    # Optional Postgres (Supabase "Session pooler" string). Empty, or unreachable at startup: SQLite.
+    database_url: str = os.getenv("DATABASE_URL", "")
 
     # Poller: reads new NDRs from the TMS feed (the webhook drops events, so we always poll).
     # Off by default so a dev run never starts messaging the 2,000 seed customers.

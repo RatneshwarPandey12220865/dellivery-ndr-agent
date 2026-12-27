@@ -26,6 +26,8 @@ services:
         sync: false
       - key: WEBHOOK_SECRET        # Render generates it; register /api/webhooks/tms?token=<value> with the TMS
         generateValue: true
+      - key: DATABASE_URL          # optional: Supabase Session pooler string; empty = SQLite
+        sync: false
       - key: DB_PATH
         value: data/app.db         # on the free plan this resets on every deploy/restart
       - key: POLLER_ENABLED        # set to 1 to auto-start chats for new NDRs on our TMS key

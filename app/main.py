@@ -13,14 +13,14 @@ from app.api.auth import require_ops
 from app.api.deps import set_service
 from app.config import settings
 from app.service import ConversationService
-from app.store import Store
+from app.store import open_store
 from app.tms import TMSClient, TMSError
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)  # its INFO lines include full URLs
 log = logging.getLogger("main")
 
-store = Store(settings.db_path)
+store = open_store(settings.database_url, settings.db_path)
 llm = DeepSeekClassifier()
 service = ConversationService(store, llm)
 set_service(service)
@@ -81,7 +81,7 @@ async def customer_chat(conversation_id: str):
 @app.get("/health")
 async def health():
     return {"ok": True, "eval_hooks": settings.enable_eval_hooks, "poller": settings.poller_enabled,
-            "llm": llm.enabled}
+            "llm": llm.enabled, "database": store.backend}
 
 
 @app.get("/health/tms")
