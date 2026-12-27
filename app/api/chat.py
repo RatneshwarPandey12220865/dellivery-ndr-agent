@@ -19,6 +19,17 @@ class ChatBody(BaseModel):
     text: str
 
 
+def _asking(conv) -> str | None:
+    """What the bot is waiting for, so the page can offer fitting quick replies."""
+    if conv.human or conv.status not in ("open", "resolved"):
+        return None
+    if conv.pending:
+        return "confirm" if conv.pending["confirming"] else conv.pending["action"]
+    if conv.status == "resolved":
+        return None
+    return "payment" if conv.reason == "COD_NOT_READY" else "reattempt"
+
+
 def _view(conv) -> dict:
     return {
         "brand": conv.ndr.get("brand"),
@@ -26,6 +37,7 @@ def _view(conv) -> dict:
         "awb": conv.awb,
         "status": conv.status,
         "lang": conv.lang,
+        "asking": _asking(conv),
         "messages": [
             {"role": m["role"], "text": m["text"], "at": m["at"]}
             for m in conv.messages if m["role"] in ("customer", "bot", "agent")

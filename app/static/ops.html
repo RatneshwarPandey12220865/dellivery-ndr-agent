@@ -92,7 +92,7 @@
   .btn.primary { background: var(--ink); color: #fff; }
   .btn.warn { background: var(--tape); border-color: var(--tape); }
   .btn:disabled { opacity: .45; cursor: not-allowed; }
-  .btn.link { text-decoration: none; display: inline-flex; align-items: center; }
+  .btn.link { text-decoration: none; color: var(--ink); display: inline-flex; align-items: center; }
 
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
   .tabs button { border: 0; background: none; padding: 8px 12px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
@@ -155,7 +155,36 @@
     .wb-head .awb { font-size: 32px; }
     .barcode { height: 28px; }
   }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  /* ---------- status strip: how the chats split; click a part to filter ---------- */
+  .strip { display: flex; gap: 2px; padding: 8px 20px 6px; background: var(--paper); }
+  .strip[hidden] { display: none; }
+  .seg { flex: var(--n) 1 0; min-width: max-content; border: 0; padding: 0; background: none; cursor: pointer; text-align: left; transition: flex-grow .5s ease, opacity .2s; }
+  .seg i { display: block; height: 8px; border-radius: 4px; background: var(--c); transition: height .15s; }
+  .seg span { display: block; font-size: 12px; color: var(--muted); padding: 3px 8px 0 0; white-space: nowrap; }
+  .seg:hover i { height: 12px; }
+  .strip.filtering .seg:not([aria-pressed=true]) { opacity: .35; }
+  .seg[aria-pressed=true] span { color: var(--ink); font-weight: 600; }
+
+  /* ---------- motion: only to show what changed ---------- */
+  td, .btn, .bar .new, .state { transition: background-color .2s, transform .12s, box-shadow .2s; }
+  .btn:not(:disabled):hover, .bar .new:hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgba(29,39,51,.18); }
+  .btn:not(:disabled):active, .bar .new:active { transform: translateY(0); box-shadow: none; }
+  tr.row.fresh td { animation: flash 1.6s ease-out; }
+  @keyframes flash { from { background: var(--tape-soft); } }
+  .state.desk::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--ink); animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .2; transform: scale(.7); } }
+  .detail.enter > * { animation: rise .32s ease-out both; }
+  .detail.enter > :nth-child(2) { animation-delay: .05s; }
+  .detail.enter > :nth-child(3) { animation-delay: .1s; }
+  .detail.enter > :nth-child(4) { animation-delay: .15s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+  .fig dd.bump { animation: bump .6s ease-out; }
+  @keyframes bump { 35% { transform: translateY(-4px); color: var(--tape); } }
+  dialog[open] { animation: rise .22s ease-out; }
+  .toast.show { animation: toast .25s ease-out; }
+  @keyframes toast { from { opacity: 0; translate: 0 14px; } }
+  .empty button { margin-top: 14px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
 </head>
 <body>
@@ -189,6 +218,8 @@
   </select>
   <span class="count" id="count"></span>
 </section>
+
+<nav class="strip" id="strip" aria-label="Chats by state" hidden></nav>
 
 <main class="split">
   <section class="list" aria-label="Conversations">
@@ -304,6 +335,7 @@ function badge(c) { const s = state(c); return h("span", { class: `state ${s.key
 function renderFigures(m) {
   const fig = (value, label, sub, alert) => h("div", { class: `fig${alert ? " alert" : ""}` }, h("dd", {}, value), h("dt", {}, label), sub ? h("small", {}, sub) : null);
   const cost = m.cost.per_rescued_inr;
+  const before = [...document.querySelectorAll("#figures dd")].map((e) => e.textContent);
   $("figures").replaceChildren(
     fig(m.contacted, "Contacted"),
     fig(m.reply_rate_pct === null ? "–" : `${m.reply_rate_pct}%`, "Replied"),
@@ -314,7 +346,27 @@ function renderFigures(m) {
     fig(mins(m.time_to_resolve_minutes.median), "Time to resolve", "median, target under 2 h"),
     fig(cost === null ? "–" : `₹${cost.toFixed(2)}`, "Cost per rescue", "LLM + messaging"),
   );
+  document.querySelectorAll("#figures dd").forEach((e, i) => {
+    if (before.length && before[i] !== e.textContent) e.classList.add("bump");
+  });
 }
+
+const SEGMENTS = [["rescued", "Rescued", "var(--rescued)"], ["open", "With the bot", "#7D93AD"], ["desk", "Desk", "var(--tape)"],
+  ["returned", "Returned", "var(--returned)"], ["opted_out", "Opted out", "#9AA3AD"], ["closed", "Closed", "#C3CAD2"]];
+function renderStrip() {
+  const strip = $("strip"), chosen = $("fState").value, count = {};
+  for (const c of convs) { const k = state(c).key; count[k] = (count[k] || 0) + 1; }
+  strip.hidden = !convs.length;
+  strip.classList.toggle("filtering", !!chosen);
+  strip.replaceChildren(...SEGMENTS.filter(([k]) => count[k]).map(([k, label, colour]) => h("button", {
+      type: "button", class: "seg", style: `--n:${count[k]};--c:${colour}`, "aria-pressed": chosen === k ? "true" : "false",
+      title: chosen === k ? "Show all states" : `Show only: ${label}`,
+      onclick: () => { $("fState").value = chosen === k ? "" : k; renderList(); },
+    }, h("i"), h("span", {}, `${label} ${count[k]}`))));
+}
+const seen = new Map();     // conversation id -> last update shown
+const flashed = new Map();  // conversation id -> when it changed, so its row is highlighted for a moment
+let loadedOnce = false;
 
 // ---------- list ----------
 function filtered() {
@@ -331,9 +383,14 @@ function filtered() {
 }
 function renderList() {
   const rows = filtered();
+  renderStrip();
+  for (const c of convs) {
+    if (loadedOnce && seen.get(c.id) !== c.updated_at) flashed.set(c.id, Date.now());
+    seen.set(c.id, c.updated_at);
+  }
   $("count").textContent = `${rows.length} of ${convs.length} conversations`;
   $("rows").replaceChildren(...rows.map((c) => h("tr", {
-      class: `row${c.id === selectedId ? " selected" : ""}${c.needs_desk ? " desk" : ""}`,
+      class: `row${c.id === selectedId ? " selected" : ""}${c.needs_desk ? " desk" : ""}${Date.now() - (flashed.get(c.id) || 0) < 1500 ? " fresh" : ""}`,
       tabindex: 0, onclick: () => select(c.id), onkeydown: (e) => { if (e.key === "Enter") select(c.id); },
     },
     h("td", { class: "awb" }, c.awb),
@@ -347,7 +404,8 @@ function renderList() {
   empty.hidden = rows.length > 0;
   if (!rows.length) empty.replaceChildren(
     h("strong", {}, convs.length ? "No conversations match these filters" : "No conversations yet"),
-    convs.length ? "Clear a filter to see more." : "Use New test NDR to start one, or turn on the TMS poller.");
+    convs.length ? "Clear a filter to see more." : "Start a test failed delivery and chat as the customer.",
+    convs.length ? "" : h("div", {}, h("button", { type: "button", class: "btn primary", onclick: () => $("demo").showModal() }, "New test NDR")));
 }
 
 // ---------- detail ----------
@@ -429,6 +487,7 @@ function renderDetail() {
   // The panel redraws every few seconds: keep each conversation's unsent draft, the focus and the cursor.
   const old = $("deskText"), typing = old && document.activeElement === old && renderedId === c.id;
   const cursor = typing ? [old.selectionStart, old.selectionEnd] : null;
+  d.classList.toggle("enter", renderedId !== c.id);  // animate a newly opened chat, not every refresh
   d.replaceChildren(...[waybill, actions, tabs, body, tab === "chat" ? reply : null].filter(Boolean));
   renderedId = c.id;
   const box = $("deskText");
@@ -527,7 +586,7 @@ async function refresh() {
   try {
     const src = $("fSource").value;
     const [list, m] = await Promise.all([api("/api/conversations"), api(`/api/metrics${src ? `?source=${src}` : ""}`)]);
-    convs = list; renderList(); renderFigures(m);
+    convs = list; renderList(); renderFigures(m); loadedOnce = true;
   } catch (e) { $("count").textContent = `Couldn't refresh: ${e.message}`; }
 }
 $("fSource").addEventListener("input", refresh);

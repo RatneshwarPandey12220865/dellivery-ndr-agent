@@ -100,3 +100,16 @@ def test_desk_name_comes_from_sign_in(env, monkeypatch):
     cid = start(env["client"])["conversation_id"]
     r = client.post(f"/api/conversations/{cid}/takeover", json={}, auth=("Fatima", "s3cret")).json()
     assert any("Fatima took over" in e["detail"] for e in r["events"])
+
+
+def test_chat_says_what_the_bot_is_waiting_for(env):
+    """The customer page picks its quick replies from this."""
+    c = env["client"]
+    cid = c.post("/api/eval/conversations", json={"awb": "AWB1", "tms_api_key": "k"}).json()["conversation_id"]
+    assert c.get(f"/api/chat/{cid}").json()["asking"] == "reattempt"
+
+    def after(text):
+        return c.post(f"/api/chat/{cid}/messages", json={"text": text}).json()["asking"]
+
+    assert after("tomorrow evening") == "confirm"
+    assert after("yes") is None

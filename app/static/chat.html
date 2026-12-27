@@ -38,7 +38,25 @@
   .msg .from { display: block; font-size: 12px; font-weight: 600; color: #7A5B00; margin-bottom: 1px; }
   .msg time { display: block; text-align: right; font-size: 11px; color: var(--muted); margin-top: 2px; }
   .msg.pending { opacity: .6; }
-  .typing { align-self: flex-start; background: var(--sheet); border-radius: 10px; padding: 8px 12px; color: var(--muted); font-size: 14px; }
+  .typing { align-self: flex-start; background: var(--sheet); border-radius: 10px; padding: 12px 14px; display: flex; gap: 5px; }
+  .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: dot 1s ease-in-out infinite; }
+  .typing i:nth-child(2) { animation-delay: .15s; }
+  .typing i:nth-child(3) { animation-delay: .3s; }
+  @keyframes dot { 30% { transform: translateY(-5px); opacity: .5; } }
+  .msg.new { animation: pop .28s cubic-bezier(.2,.9,.3,1.3) both; }
+  .msg.them.new { transform-origin: top left; }
+  .msg.me.new { transform-origin: top right; }
+  @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.94); } }
+  .saved { align-self: center; display: flex; gap: 8px; align-items: center; margin: 8px 0; padding: 6px 14px; border-radius: 20px; background: #EAF5EF; color: #1F7A55; font-weight: 600; font-size: 13px; }
+  .saved b { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #1F7A55; color: #fff; }
+  .saved.new { animation: pop .45s cubic-bezier(.2,.9,.3,1.6) both; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 8px 10px 0; background: var(--paper); flex: none; }
+  .chips:empty { display: none; }
+  .chips button { flex: none; border: 1px solid var(--line); background: var(--sheet); border-radius: 18px; padding: 6px 14px; font-size: 14px; cursor: pointer; transition: transform .12s, border-color .2s; }
+  .chips button:hover { border-color: var(--ink); transform: translateY(-2px); }
+  .send { transition: transform .15s; }
+  .send:not(:disabled):hover { transform: scale(1.08) rotate(-8deg); }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
   .notice { align-self: center; text-align: center; max-width: 90%; font-size: 13px; color: var(--muted); background: #DDE3E9; padding: 6px 12px; border-radius: 8px; margin: 6px 0; }
 
   form { display: flex; gap: 8px; align-items: flex-end; padding: 8px 10px; background: var(--paper); padding-bottom: max(8px, env(safe-area-inset-bottom)); }
@@ -57,6 +75,7 @@
     <div><strong>Dellivery</strong><span id="sub">Delivery help</span></div>
   </header>
   <main class="thread" id="thread" aria-live="polite" aria-label="Messages"></main>
+  <div class="chips" id="chips" aria-label="Quick replies"></div>
   <form id="form">
     <textarea id="text" rows="1" placeholder="Type a message" aria-label="Type a message"></textarea>
     <button class="send" id="send" type="submit" aria-label="Send">
@@ -68,6 +87,22 @@
 const id = location.pathname.split("/").filter(Boolean).pop();
 const thread = document.getElementById("thread"), text = document.getElementById("text"), send = document.getElementById("send");
 let data = null, sending = false, pendingText = null;
+let shown = 0, drawn = "";  // messages already on screen (only newer ones animate) and the last drawn state
+// Quick replies in the customer's language. They are sent as ordinary messages.
+const CHIPS = {
+  en: { yes: "Yes, correct", no: "No, change it", pay: "Send me a UPI link", day: ["Tomorrow", "Day after tomorrow"], slot: ["morning", "evening"] },
+  hinglish: { yes: "Haan sahi hai", no: "Nahi, galat hai", pay: "UPI link bhejo", day: ["Kal", "Parso"], slot: ["subah", "shaam"] },
+  hi: { yes: "हाँ, सही है", no: "नहीं, गलत है", pay: "UPI लिंक भेजो", day: ["कल", "परसों"], slot: ["सुबह", "शाम"] },
+  ta: { yes: "ஆம், சரி", no: "இல்லை, தவறு", pay: "UPI லிங்க் அனுப்புங்கள்", day: ["நாளை", "நாளை மறுநாள்"], slot: ["காலை", "மாலை"] },
+};
+function chipsFor(asking, lang) {
+  const c = CHIPS[lang] || CHIPS.en;
+  if (asking === "confirm") return [c.yes, c.no];
+  // No Sunday deliveries: if tomorrow (India time) is a Sunday, offer the day after.
+  const sunday = new Date(Date.now() + 864e5).toLocaleDateString("en-US", { timeZone: "Asia/Kolkata", weekday: "short" }) === "Sun";
+  const days = c.slot.map((s) => `${c.day[sunday ? 1 : 0]} ${s}`);
+  return { reattempt: days, payment: [c.pay, days[1]] }[asking] || [];
+}
 
 function el(tag, cls, ...kids) {
   const e = document.createElement(tag);
@@ -80,23 +115,42 @@ const day = (iso) => new Date(iso).toLocaleDateString("en-IN", { timeZone: "Asia
 
 function render() {
   const atBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
+  // Redraw only when something changed, so animations don't restart on every check.
+  const key = JSON.stringify([data.messages.length, data.status, data.asking, pendingText]);
+  if (key === drawn) return;
+  drawn = key;
   const kids = [];
   let lastDay = null;
-  for (const m of data.messages) {
+  for (const [i, m] of data.messages.entries()) {
     const d = day(m.at);
     if (d !== lastDay) { kids.push(el("div", "day", d)); lastDay = d; }
     const mine = m.role === "customer";
-    kids.push(el("div", `msg ${mine ? "me" : "them"}`,
+    kids.push(el("div", `msg ${mine ? "me" : "them"}${i >= shown ? " new" : ""}`,
       m.role === "agent" ? el("span", "from", "Dellivery support") : null,
       m.text, el("time", null, time(m.at))));
   }
   if (pendingText !== null) {
     kids.push(el("div", "msg me pending", pendingText, el("time", null, "sending…")));
-    kids.push(el("div", "typing", "Dellivery is typing…"));
+    const dots = el("div", "typing", el("i"), el("i"), el("i"));
+    dots.setAttribute("aria-label", "Dellivery is typing");
+    kids.push(dots);
   }
+  if (data.status === "resolved") kids.push(el("div", `saved${data.messages.length > shown ? " new" : ""}`, el("b", null, "✓"), "Saved with Dellivery"));
+  shown = data.messages.length;
+  drawChips();
   if (data.status === "opted_out") kids.push(el("div", "notice", "You've unsubscribed. You won't get more messages from Dellivery."));
   thread.replaceChildren(...kids);
   if (atBottom || pendingText !== null) thread.scrollTop = thread.scrollHeight;
+}
+
+function drawChips() {
+  const chips = pendingText === null ? chipsFor(data.asking, data.lang) : [];
+  document.getElementById("chips").replaceChildren(...chips.map((c) => {
+    const b = el("button", null, c);
+    b.type = "button";
+    b.addEventListener("click", () => { text.value = c; document.getElementById("form").requestSubmit(); });
+    return b;
+  }));
 }
 
 async function load() {
