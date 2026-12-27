@@ -30,6 +30,13 @@ def fresh_ndr(i, minutes_ago=5, **kw):
     return n
 
 
+@pytest.fixture(autouse=True)
+def ignore_local_env(monkeypatch):
+    """A developer's .env (console password, webhook token) must not change how the tests behave."""
+    for name in ("OPS_PASSWORD", "WEBHOOK_SECRET"):
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture
 def env(tmp_path):
     clock = {"now": NOW}

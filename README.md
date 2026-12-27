@@ -35,7 +35,8 @@ until a real WhatsApp rate is known.
 
 | Screen | How to sign in |
 |---|---|
-| Ops console `/ops` | Run locally with `OPS_PASSWORD` empty: no sign-in. On a deployed instance: any username, plus the password set in `OPS_PASSWORD` |
+| Ops console `/ops` on the [live app](https://dellivery-ndr-agent-d9y3.onrender.com/ops) | Username `demo` (any name works), password `alice123`. Demo only: the site holds sandbox test data, no real customers |
+| Ops console `/ops` on your computer | The password you set in `OPS_PASSWORD`. Leave it empty for no sign-in |
 | Customer chat `/chat/{id}` | No login; the conversation link is the access |
 | Eval hooks `/api/eval/...` | No login; send your own TMS sandbox key as `tms_api_key` |
 
